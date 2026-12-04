@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompter Elos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday tool, calm and legible, for reading aloud in class
+   IDEA a studio prompter: black glass, bright text, a red tally marking the reading line
+   PICTURE the scrolling script itself, filling the screen below a slim control bar
+   COLOUR near-black #0b0d0c, warm white text #f5f2ea, tally red #e5352b, muted grey UI
+   TYPE Atkinson Hyperlegible for the script + Inter for controls
+   LAYOUT one screen: control bar on top, stage fills the rest; on phones the bar wraps into two rows */
+:root{color-scheme:dark;--bg:#0b0d0c;--panel:#151918;--edge:#2a302e;--ink:#f5f2ea;--mute:#9aa39f;--red:#e5352b;--fs:52px;--w:900px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px max(16px,2vw);background:var(--panel);border-bottom:1px solid var(--edge);z-index:3}
+.bar h1{font-size:16px;font-weight:600;margin:0 auto 0 0;white-space:nowrap}
+.grp{display:flex;align-items:center;gap:8px}
+button{font:inherit;font-weight:500;color:var(--ink);background:#20262a00;border:1px solid var(--edge);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap}
+button:hover{background:#ffffff10}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+button[aria-pressed=true]{background:#ffffff1c;border-color:var(--mute)}
+#play{background:var(--red);border-color:var(--red);color:#fff;min-width:120px;font-weight:600}
+#play:hover{background:#f04a40}
+label{color:var(--mute);font-size:13px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+label b{color:var(--ink);font-weight:500;min-width:2.2em;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:92px;height:44px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--edge);border-radius:2px}
+input[type=range]::-moz-range-track{height:4px;background:var(--edge);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--ink);margin-top:-7px}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--ink)}
+.stage{position:relative;flex:1;overflow:hidden;cursor:pointer;user-select:none}
+.flip{position:absolute;inset:0}
+.mirror .flip{transform:scaleX(-1)}
+.vflip .flip{transform:scaleY(-1)}
+.mirror.vflip .flip{transform:scale(-1,-1)}
+.script{position:absolute;left:0;right:0;top:0;margin:0 auto;max-width:var(--w);padding:0 max(20px,4vw);font:700 var(--fs)/1.45 "Atkinson Hyperlegible",Verdana,sans-serif;letter-spacing:.005em;will-change:transform}
+.script p{margin:0 0 .9em}
+.line{position:absolute;left:0;right:0;top:35%;height:0;pointer-events:none;z-index:2}
+.line::before,.line::after{content:"";position:absolute;top:-14px;border:14px solid transparent}
+.line::before{left:0;border-left:20px solid var(--red)}
+.line::after{right:0;border-right:20px solid var(--red)}
+.line i{position:absolute;left:24px;right:24px;border-top:1px dashed #e5352b66}
+.fade{position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(var(--bg),transparent 18%,transparent 70%,var(--bg))}
+.count{position:absolute;inset:0;display:grid;place-items:center;font:700 clamp(120px,30vw,260px)/1 "Atkinson Hyperlegible",sans-serif;color:var(--red);z-index:4;pointer-events:none}
+.count[hidden]{display:none}
+.foot{display:flex;align-items:center;gap:14px;padding:8px max(16px,2vw);background:var(--panel);border-top:1px solid var(--edge);color:var(--mute);font-size:13px}
+.prog{flex:1;height:4px;background:var(--edge);border-radius:2px;overflow:hidden}
+.prog span{display:block;height:100%;width:0;background:var(--red)}
+.foot b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.keys{white-space:nowrap}
+.dlg{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:16px;z-index:10}
+.dlg[hidden]{display:none}
+.box{background:var(--panel);border:1px solid var(--edge);border-radius:14px;width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;gap:12px;padding:20px}
+.box h2{margin:0;font-size:20px}
+.box p{margin:0;color:var(--mute)}
+textarea{flex:1;min-height:300px;resize:vertical;font:16px/1.6 "Atkinson Hyperlegible",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:14px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+.acts .sp{margin-right:auto}
+.ok{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.ok:hover{background:#fff}
+@media(max-width:720px){.bar h1{display:none}.keys{display:none}input[type=range]{width:84px}.grp.opt button{padding:0 10px}}
+@media(max-width:600px){.bar{gap:6px 12px}input[type=range]{width:72px}}
+@media(prefers-reduced-motion:reduce){.script{will-change:auto}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>Teleprompter — Elos</h1>
+  <div class="grp">
+    <button id="play" aria-label="Iniciar ou pausar">▶ Iniciar</button>
+    <button id="reset" title="Voltar ao início (R)">↺ Início</button>
+  </div>
+  <div class="grp">
+    <label for="spd"><span>Velocidade</span><input id="spd" type="range" min="1" max="12" step="0.5" value="4"><b id="spdV">4</b></label>
+    <label for="fs"><span>Letra</span><input id="fs" type="range" min="24" max="110" step="2" value="52"><b id="fsV">52</b></label>
+    <label for="wd"><span>Largura</span><input id="wd" type="range" min="400" max="1600" step="50" value="900"><b id="wdV">900</b></label>
+  </div>
+  <div class="grp opt">
+    <button id="mir" aria-pressed="false" title="Espelhar (M)">⇋ Espelhar</button>
+    <button id="full" title="Tela cheia (F)">⛶ Tela cheia</button>
+    <button id="edit" title="Editar texto (E)">✎ Editar</button>
+  </div>
+</header>
+
+<main class="stage" id="stage" aria-label="Texto do teleprompter">
+  <div class="flip"><div class="script" id="script"></div></div>
+  <div class="fade"></div>
+  <div class="line"><i></i></div>
+  <div class="count" id="count" hidden></div>
+</main>
+
+<footer class="foot">
+  <div class="prog"><span id="bar"></span></div>
+  <b id="left">0:00 restantes</b>
+  <span class="keys">Espaço: play/pausa · ↑↓ velocidade · +/− letra · roda do mouse: rolar</span>
+</footer>
+
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="box">
+    <h2 id="dlgT">Editar a fala</h2>
+    <p>Cole ou escreva o texto. Deixe uma linha em branco entre os parágrafos.</p>
+    <textarea id="txt" spellcheck="true"></textarea>
+    <div class="acts">
+      <button id="orig" class="sp">Restaurar texto original</button>
+      <button id="cancel">Cancelar</button>
+      <button id="save" class="ok">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const ORIGINAL=`Professor, o que eu entendi de Elos é que a gente pode planejar a vida, mas não controla tudo. A cena que mais me marcou foi quando a avó da Tina morre. Ela fica desconcertada e não quer mais sair de casa. Ali eu entendi que o imprevisto pode derrubar até quem tem tudo planejado, e que sentir dor, tristeza e vontade de se isolar é normal.
+
+Também percebi que lidar com o que sentimos faz parte de amadurecer. Crescer não é fingir que está tudo bem, é reconhecer o que a gente sente e não passar por isso sozinho. É aí que entra o nome 'Elos': os laços com os amigos e a família são o apoio quando a vida foge do nosso controle.
+
+Pra mim, a mensagem é: ter sonhos e planos é bom, mas precisamos ser flexíveis, aceitar nossas emoções e pedir ajuda quando precisar. Isso tem a ver com o LIV, que trabalha como nos relacionamos com as pessoas e como lidamos com o que sentimos.`;
+
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('tp-'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('tp-'+k,v)}catch(e){}}};
+const stage=$('stage'),script=$('script'),root=document.documentElement;
+let text=store.get('text',ORIGINAL),pos=0,playing=false,last=0,countT=null;
+
+function render(){
+  script.innerHTML='';
+  text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).forEach(par=>{const p=document.createElement('p');p.textContent=par.replace(/\s*\n\s*/g,' ');script.appendChild(p)});
+  layout();
+}
+function lineY(){return stage.clientHeight*0.35}
+function maxPos(){return Math.max(0,script.scrollHeight-parseFloat(getComputedStyle(script).fontSize)*1.2)}
+function layout(){
+  pos=Math.min(Math.max(pos,0),maxPos());
+  script.style.transform=`translateY(${lineY()-pos-parseFloat(getComputedStyle(script).fontSize)*0.75}px)`;
+  const m=maxPos(),pct=m?pos/m:0;
+  $('bar').style.width=(pct*100)+'%';
+  const secs=Math.round((m-pos)/pxs());
+  $('left').textContent=`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')} restantes`;
+}
+function pxs(){return +$('spd').value*parseFloat(getComputedStyle(script).fontSize)*0.12}
+function tick(t){
+  if(!playing)return;
+  const dt=Math.min(0.1,(t-last)/1000);last=t;
+  pos+=pxs()*dt;
+  if(pos>=maxPos()){pos=maxPos();layout();stop();return}
+  layout();requestAnimationFrame(tick);
+}
+function start(){
+  if(pos>=maxPos())pos=0;
+  playing=true;$('play').textContent='❚❚ Pausar';last=performance.now();requestAnimationFrame(tick);
+}
+function stop(){playing=false;clearCount();$('play').textContent='▶ Iniciar'}
+function clearCount(){if(countT){clearInterval(countT);countT=null}$('count').hidden=true}
+function toggle(){
+  if(playing||countT){stop();return}
+  if(pos>2){start();return}
+  let n=3;const c=$('count');c.textContent=n;c.hidden=false;$('play').textContent='❚❚ Pausar';
+  countT=setInterval(()=>{n--;if(n>0){c.textContent=n}else{clearCount();start()}},800);
+}
+function reset(){stop();pos=0;layout()}
+
+function bindRange(id,fn){const r=$(id);r.value=store.get(id,r.value);const f=()=>{$(id+'V').textContent=r.value;store.set(id,r.value);fn(r.value);layout()};r.addEventListener('input',f);f()}
+bindRange('spd',()=>{});
+if(innerWidth<=600)$('fs').value=34;
+bindRange('fs',v=>root.style.setProperty('--fs',v+'px'));
+bindRange('wd',v=>root.style.setProperty('--w',v+'px'));
+
+function setMirror(on){stage.classList.toggle('mirror',on);$('mir').setAttribute('aria-pressed',on);store.set('mir',on?'1':'')}
+setMirror(!!store.get('mir',''));
+$('mir').onclick=()=>setMirror(!stage.classList.contains('mirror'));
+$('play').onclick=toggle;
+$('reset').onclick=reset;
+$('full').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+stage.addEventListener('click',toggle);
+stage.addEventListener('wheel',e=>{e.preventDefault();pos+=e.deltaY*(stage.classList.contains('vflip')?-1:1);layout()},{passive:false});
+let ty=null;
+stage.addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});
+stage.addEventListener('touchmove',e=>{if(ty==null)return;const y=e.touches[0].clientY;pos+=ty-y;ty=y;layout()},{passive:true});
+
+const dlg=$('dlg'),txt=$('txt');
+function openEd(){stop();txt.value=text;dlg.hidden=false;txt.focus()}
+function closeEd(){dlg.hidden=true}
+$('edit').onclick=openEd;
+$('cancel').onclick=closeEd;
+$('orig').onclick=()=>{txt.value=ORIGINAL};
+$('save').onclick=()=>{text=txt.value.trim()||ORIGINAL;store.set('text',text);pos=0;render();closeEd()};
+dlg.addEventListener('click',e=>{if(e.target===dlg)closeEd()});
+
+document.addEventListener('keydown',e=>{
+  if(!dlg.hidden){if(e.key==='Escape')closeEd();return}
+  if(e.target.tagName==='INPUT'&&e.key!==' ')return;
+  const k=e.key,s=$('spd'),f=$('fs');
+  const bump=(r,d)=>{r.value=+r.value+d;r.dispatchEvent(new Event('input'))};
+  if(k===' '){e.preventDefault();toggle()}
+  else if(k==='ArrowUp'){e.preventDefault();bump(s,0.5)}
+  else if(k==='ArrowDown'){e.preventDefault();bump(s,-0.5)}
+  else if(k==='ArrowLeft'){pos-=60;layout()}
+  else if(k==='ArrowRight'){pos+=60;layout()}
+  else if(k==='+'||k==='='){bump(f,4)}
+  else if(k==='-'){bump(f,-4)}
+  else if(k==='r'||k==='R'||k==='Home'){reset()}
+  else if(k==='m'||k==='M'){setMirror(!stage.classList.contains('mirror'))}
+  else if(k==='f'||k==='F'){$('full').click()}
+  else if(k==='e'||k==='E'){e.preventDefault();openEd()}
+});
+const ro=new ResizeObserver(layout);ro.observe(stage);ro.observe(script);
+document.fonts&&document.fonts.ready.then(layout);
+render();
+}
+</script>
+</body>
+</html>
