@@ -33,7 +33,10 @@ input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--edg
 input[type=range]::-moz-range-track{height:4px;background:var(--edge);border-radius:2px}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--ink);margin-top:-7px}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--ink)}
-.stage{position:relative;flex:1;overflow:hidden;cursor:pointer;user-select:none}
+.stage{position:relative;flex:1;display:flex;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pane{position:relative;flex:1;overflow:hidden}
+.pane+.pane{display:none;border-left:2px solid var(--edge)}
+.split .pane+.pane{display:block}
 .flip{position:absolute;inset:0}
 .mirror .flip{transform:scaleX(-1)}
 .vflip .flip{transform:scaleY(-1)}
@@ -65,6 +68,8 @@ textarea{flex:1;min-height:300px;resize:vertical;font:16px/1.6 "Atkinson Hyperle
 .ok:hover{background:#fff}
 @media(max-width:720px){.bar h1{display:none}.keys{display:none}input[type=range]{width:84px}.grp.opt button{padding:0 10px}}
 @media(max-width:600px){.bar{gap:6px 12px}input[type=range]{width:72px}}
+@media(max-height:500px){.bar{padding:6px 16px;gap:6px 12px}.bar h1,.keys{display:none}button{min-height:38px;padding:0 10px}#play{min-width:96px}input[type=range]{height:38px;width:80px}.foot{padding:4px 16px}}
+@media(max-height:500px),(max-width:600px){body.playing .bar,body.playing .foot{display:none}}
 @media(prefers-reduced-motion:reduce){.script{will-change:auto}}
 </style>
 </head>
@@ -82,15 +87,15 @@ textarea{flex:1;min-height:300px;resize:vertical;font:16px/1.6 "Atkinson Hyperle
   </div>
   <div class="grp opt">
     <button id="mir" aria-pressed="false" title="Espelhar (M)">⇋ Espelhar</button>
+    <button id="split" aria-pressed="false" title="Dividir a tela em duas (D)">◫ Dividir</button>
     <button id="full" title="Tela cheia (F)">⛶ Tela cheia</button>
     <button id="edit" title="Editar texto (E)">✎ Editar</button>
   </div>
 </header>
 
 <main class="stage" id="stage" aria-label="Texto do teleprompter">
-  <div class="flip"><div class="script" id="script"></div></div>
-  <div class="fade"></div>
-  <div class="line"><i></i></div>
+  <div class="pane"><div class="flip"><div class="script" id="script"></div></div><div class="fade"></div><div class="line"><i></i></div></div>
+  <div class="pane" aria-hidden="true"><div class="flip"><div class="script" id="script2"></div></div><div class="fade"></div><div class="line"><i></i></div></div>
   <div class="count" id="count" hidden></div>
 </main>
 
@@ -123,19 +128,20 @@ Pra mim, a mensagem é: ter sonhos e planos é bom, mas precisamos ser flexívei
 
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('tp-'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('tp-'+k,v)}catch(e){}}};
-const stage=$('stage'),script=$('script'),root=document.documentElement;
+const stage=$('stage'),script=$('script'),script2=$('script2'),root=document.documentElement;
 let text=store.get('text',ORIGINAL),pos=0,playing=false,last=0,countT=null;
 
 function render(){
   script.innerHTML='';
   text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).forEach(par=>{const p=document.createElement('p');p.textContent=par.replace(/\s*\n\s*/g,' ');script.appendChild(p)});
+  script2.innerHTML=script.innerHTML;
   layout();
 }
 function lineY(){return stage.clientHeight*0.35}
 function maxPos(){return Math.max(0,script.scrollHeight-parseFloat(getComputedStyle(script).fontSize)*1.2)}
 function layout(){
   pos=Math.min(Math.max(pos,0),maxPos());
-  script.style.transform=`translateY(${lineY()-pos-parseFloat(getComputedStyle(script).fontSize)*0.75}px)`;
+  script.style.transform=script2.style.transform=`translateY(${lineY()-pos-parseFloat(getComputedStyle(script).fontSize)*0.75}px)`;
   const m=maxPos(),pct=m?pos/m:0;
   $('bar').style.width=(pct*100)+'%';
   const secs=Math.round((m-pos)/pxs());
@@ -151,26 +157,30 @@ function tick(t){
 }
 function start(){
   if(pos>=maxPos())pos=0;
-  playing=true;$('play').textContent='❚❚ Pausar';last=performance.now();requestAnimationFrame(tick);
+  playing=true;document.body.classList.add('playing');$('play').textContent='❚❚ Pausar';last=performance.now();requestAnimationFrame(tick);
 }
-function stop(){playing=false;clearCount();$('play').textContent='▶ Iniciar'}
+function stop(){playing=false;document.body.classList.remove('playing');clearCount();$('play').textContent='▶ Iniciar'}
 function clearCount(){if(countT){clearInterval(countT);countT=null}$('count').hidden=true}
 function toggle(){
   if(playing||countT){stop();return}
   if(pos>2){start();return}
-  let n=3;const c=$('count');c.textContent=n;c.hidden=false;$('play').textContent='❚❚ Pausar';
+  document.body.classList.add('playing');let n=3;const c=$('count');c.textContent=n;c.hidden=false;$('play').textContent='❚❚ Pausar';
   countT=setInterval(()=>{n--;if(n>0){c.textContent=n}else{clearCount();start()}},800);
 }
 function reset(){stop();pos=0;layout()}
 
 function bindRange(id,fn){const r=$(id);r.value=store.get(id,r.value);const f=()=>{$(id+'V').textContent=r.value;store.set(id,r.value);fn(r.value);layout()};r.addEventListener('input',f);f()}
 bindRange('spd',()=>{});
-if(innerWidth<=600)$('fs').value=34;
+if(innerWidth<=600||innerHeight<=500)$('fs').value=34;
 bindRange('fs',v=>root.style.setProperty('--fs',v+'px'));
 bindRange('wd',v=>root.style.setProperty('--w',v+'px'));
 
 function setMirror(on){stage.classList.toggle('mirror',on);$('mir').setAttribute('aria-pressed',on);store.set('mir',on?'1':'')}
 setMirror(!!store.get('mir',''));
+function setSplit(on){stage.classList.toggle('split',on);$('split').setAttribute('aria-pressed',on);store.set('split',on?'1':'')}
+setSplit(!!store.get('split',''));
+$('split').onclick=()=>setSplit(!stage.classList.contains('split'));
+if(!document.fullscreenEnabled&&!document.webkitFullscreenEnabled)$('full').hidden=true;
 $('mir').onclick=()=>setMirror(!stage.classList.contains('mirror'));
 $('play').onclick=toggle;
 $('reset').onclick=reset;
@@ -204,6 +214,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='-'){bump(f,-4)}
   else if(k==='r'||k==='R'||k==='Home'){reset()}
   else if(k==='m'||k==='M'){setMirror(!stage.classList.contains('mirror'))}
+  else if(k==='d'||k==='D'){setSplit(!stage.classList.contains('split'))}
   else if(k==='f'||k==='F'){$('full').click()}
   else if(k==='e'||k==='E'){e.preventDefault();openEd()}
 });
