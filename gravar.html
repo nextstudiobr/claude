@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Gravar fala Elos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter:wght@500;600&display=swap">
+<style>
+/* VOICE everyday tool for a student recording a school video on a phone
+   IDEA a phone teleprompter rig: script near the lens on top, camera monitor below
+   PICTURE the script on top half, the live mirrored camera on the bottom half
+   COLOUR black glass #0b0d0c, warm white text #f5f2ea, record red #e5352b
+   TYPE Atkinson Hyperlegible for the script + Inter for controls
+   LAYOUT portrait phone: 50/50 split, controls floating on the camera half; wide screens keep the same split */
+:root{color-scheme:dark;--bg:#0b0d0c;--ink:#f5f2ea;--mute:#9aa39f;--red:#e5352b;--fs:30px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:600 15px/1.3 Inter,system-ui,sans-serif;display:grid;grid-template-rows:50% 50%;overflow:hidden;-webkit-user-select:none;user-select:none}
+.top{position:relative;overflow:hidden;padding-top:env(safe-area-inset-top)}
+.script{position:absolute;left:0;right:0;top:0;max-width:760px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-left));font:700 var(--fs)/1.4 "Atkinson Hyperlegible",Verdana,sans-serif;will-change:transform}
+.script p{margin:0 0 .8em}
+.line{position:absolute;left:0;right:0;top:30%;pointer-events:none;z-index:2}
+.line::before,.line::after{content:"";position:absolute;top:-11px;border:11px solid transparent}
+.line::before{left:0;border-left:15px solid var(--red)}
+.line::after{right:0;border-right:15px solid var(--red)}
+.fade{position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(var(--bg),transparent 14%,transparent 72%,var(--bg))}
+.cam{position:relative;overflow:hidden;background:#000;border-top:2px solid #222}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#live{transform:scaleX(-1)}
+.hud{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px max(12px,env(safe-area-inset-left));z-index:3}
+.hud.up{top:0;justify-content:space-between}
+.hud.down{bottom:0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+button{font:inherit;color:var(--ink);background:#000a;border:1px solid #ffffff33;border-radius:12px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.pair{display:flex;align-items:center;gap:4px;background:#000a;border-radius:12px;padding:0 4px 0 10px;font-size:13px;color:var(--mute)}
+.pair button{background:transparent;border:0;font-size:20px;padding:0 8px}
+#rec{width:72px;height:72px;border-radius:50%;background:transparent;border:4px solid #fff;padding:0;display:grid;place-items:center}
+#rec span{width:54px;height:54px;border-radius:50%;background:var(--red);transition:all .2s}
+#rec.on span{width:28px;height:28px;border-radius:6px}
+.time{background:#000a;border-radius:10px;padding:6px 10px;font-variant-numeric:tabular-nums}
+.time.on{background:var(--red);color:#fff}
+.msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;z-index:4;background:#0b0d0cee}
+.msg[hidden]{display:none}
+.msg p{margin:0 0 14px;max-width:30em;color:var(--mute);font-weight:500;line-height:1.5}
+.msg h2{margin:0 0 8px;font-size:20px}
+.big{background:var(--red);border-color:var(--red);color:#fff;padding:0 22px;min-height:50px;font-size:16px}
+.count{position:absolute;inset:0;display:grid;place-items:center;font:700 120px/1 "Atkinson Hyperlegible",sans-serif;color:#fff;text-shadow:0 2px 20px #000;z-index:5;pointer-events:none}
+.count[hidden]{display:none}
+.result{position:fixed;inset:0;background:var(--bg);z-index:10;display:flex;flex-direction:column;gap:12px;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.result[hidden]{display:none}
+.result video{position:relative;flex:1;min-height:0;background:#000;border-radius:12px;object-fit:contain}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.row button{flex:1 1 140px}
+.ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{margin:0;text-align:center;color:var(--mute);font-weight:500;font-size:13px}
+.dlg{position:fixed;inset:0;background:#000c;display:grid;place-items:center;padding:16px;z-index:20}
+.dlg[hidden]{display:none}
+.box{background:#151918;border:1px solid #2a302e;border-radius:14px;width:min(640px,100%);max-height:100%;display:flex;flex-direction:column;gap:12px;padding:18px}
+.box h2{margin:0;font-size:18px}
+textarea{min-height:260px;flex:1;font:16px/1.55 "Atkinson Hyperlegible",sans-serif;color:var(--ink);background:var(--bg);border:1px solid #2a302e;border-radius:10px;padding:12px;-webkit-user-select:text;user-select:text}
+@media(prefers-reduced-motion:reduce){#rec span{transition:none}}
+</style>
+</head>
+<body>
+<section class="top" id="top" aria-label="Texto da fala">
+  <div class="script" id="script"></div>
+  <div class="fade"></div>
+  <div class="line"></div>
+</section>
+
+<section class="cam">
+  <video id="live" playsinline autoplay muted></video>
+  <div class="hud up">
+    <button id="edit">✎ Texto</button>
+    <span class="time" id="time">0:00</span>
+    <button id="reset">↺ Início</button>
+  </div>
+  <div class="hud down">
+    <div class="pair">Vel.<button id="sm" aria-label="Mais devagar">−</button><button id="sp" aria-label="Mais rápido">+</button></div>
+    <button id="rec" aria-label="Gravar"><span></span></button>
+    <div class="pair">Letra<button id="fm" aria-label="Letra menor">−</button><button id="fp" aria-label="Letra maior">+</button></div>
+  </div>
+  <div class="msg" id="start">
+    <div>
+      <h2>Gravar a fala</h2>
+      <p>A fala aparece em cima, perto da câmera da frente. Assim você lê olhando para a lente. Quando apertar o botão vermelho, conta 3, 2, 1, começa a gravar e o texto rola sozinho.</p>
+      <button class="big" id="camOn">Ligar câmera</button>
+    </div>
+  </div>
+  <div class="count" id="count" hidden></div>
+</section>
+
+<div class="result" id="result" hidden>
+  <video id="playback" playsinline controls></video>
+  <p class="note" id="info"></p>
+  <div class="row">
+    <button class="ok big" id="save">Salvar vídeo</button>
+    <button id="again">Gravar de novo</button>
+  </div>
+</div>
+
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="box">
+    <h2 id="dlgT">Texto da fala</h2>
+    <textarea id="txt"></textarea>
+    <div class="row">
+      <button id="orig">Texto original</button>
+      <button id="cancel">Cancelar</button>
+      <button class="ok" id="ok">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const ORIGINAL=`Professor, o que eu entendi de Elos é que a gente pode planejar a vida, mas não controla tudo. A cena que mais me marcou foi quando a avó da Tina morre. Ela fica desconcertada e não quer mais sair de casa. Ali eu entendi que o imprevisto pode derrubar até quem tem tudo planejado, e que sentir dor, tristeza e vontade de se isolar é normal.
+
+Também percebi que lidar com o que sentimos faz parte de amadurecer. Crescer não é fingir que está tudo bem, é reconhecer o que a gente sente e não passar por isso sozinho. É aí que entra o nome 'Elos': os laços com os amigos e a família são o apoio quando a vida foge do nosso controle.
+
+Pra mim, a mensagem é: ter sonhos e planos é bom, mas precisamos ser flexíveis, aceitar nossas emoções e pedir ajuda quando precisar. Isso tem a ver com o LIV, que trabalha como nos relacionamos com as pessoas e como lidamos com o que sentimos.`;
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('tp-'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('tp-'+k,v)}catch(e){}}};
+const top=$('top'),script=$('script'),root=document.documentElement;
+let text=store.get('text',ORIGINAL),pos=0,spd=+store.get('rspd',4),fs=+store.get('rfs',30);
+let scrolling=false,last=0,stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,mime='';
+
+function render(){script.innerHTML='';text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).forEach(t=>{const p=document.createElement('p');p.textContent=t.replace(/\s*\n\s*/g,' ');script.appendChild(p)});layout()}
+function maxPos(){return Math.max(0,script.scrollHeight-fs*1.2)}
+function layout(){root.style.setProperty('--fs',fs+'px');pos=Math.min(Math.max(pos,0),maxPos());script.style.transform=`translateY(${top.clientHeight*0.3-pos-fs*0.7}px)`}
+function pxs(){return spd*fs*0.12}
+function tick(t){if(!scrolling)return;const dt=Math.min(0.1,(t-last)/1000);last=t;pos+=pxs()*dt;if(pos>=maxPos()){pos=maxPos();scrolling=false}layout();if(scrolling)requestAnimationFrame(tick)}
+function scrollOn(){scrolling=true;last=performance.now();requestAnimationFrame(tick)}
+function setSpd(d){spd=Math.min(12,Math.max(1,spd+d));store.set('rspd',spd)}
+function setFs(d){fs=Math.min(70,Math.max(18,fs+d));store.set('rfs',fs);layout()}
+$('sm').onclick=()=>setSpd(-0.5);$('sp').onclick=()=>setSpd(0.5);
+$('fm').onclick=()=>setFs(-2);$('fp').onclick=()=>setFs(2);
+$('reset').onclick=()=>{if(rec)return;pos=0;layout()};
+top.addEventListener('click',()=>{if(rec){scrolling?scrolling=false:scrollOn()}});
+let ty=null;
+top.addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});
+top.addEventListener('touchmove',e=>{if(ty==null)return;const y=e.touches[0].clientY;pos+=ty-y;ty=y;layout()},{passive:true});
+top.addEventListener('wheel',e=>{e.preventDefault();pos+=e.deltaY;layout()},{passive:false});
+
+async function camOn(){
+  const msg=$('start');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1080},height:{ideal:1920}},audio:{echoCancellation:true,noiseSuppression:true}});
+    $('live').srcObject=stream;msg.hidden=true;
+  }catch(e){
+    msg.querySelector('h2').textContent='Não consegui abrir a câmera';
+    msg.querySelector('p').textContent='Abra esta página direto no Safari (não dentro de outro app) e permita câmera e microfone. Se você negou antes, vá em Ajustes > Safari > Câmera e Microfone e escolha "Perguntar" ou "Permitir".';
+    $('camOn').textContent='Tentar de novo';
+  }
+}
+$('camOn').onclick=camOn;
+
+function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return ''}
+function fmt(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
+$('rec').onclick=()=>{
+  if(!stream){camOn();return}
+  if(rec){stopRec();return}
+  const m=pickMime();
+  if(m===null){alertMsg('Este navegador não grava vídeo. Atualize o iPhone ou use o Safari.');return}
+  pos=0;layout();
+  let n=3;const c=$('count');c.textContent=n;c.hidden=false;$('rec').disabled=true;
+  const iv=setInterval(()=>{n--;if(n>0){c.textContent=n;return}clearInterval(iv);c.hidden=true;$('rec').disabled=false;startRec(m)},900);
+};
+function startRec(m){
+  chunks=[];mime=m;
+  rec=m?new MediaRecorder(stream,{mimeType:m}):new MediaRecorder(stream);
+  mime=rec.mimeType||m||'video/mp4';
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=done;
+  rec.start(1000);
+  $('rec').classList.add('on');$('rec').setAttribute('aria-label','Parar');$('time').classList.add('on');
+  t0=Date.now();timer=setInterval(()=>{$('time').textContent=fmt((Date.now()-t0)/1000)},250);
+  ['edit','reset'].forEach(id=>$(id).disabled=true);
+  scrollOn();
+}
+function stopRec(){scrolling=false;clearInterval(timer);rec.stop()}
+function done(){
+  const secs=(Date.now()-t0)/1000;
+  rec=null;$('rec').classList.remove('on');$('rec').setAttribute('aria-label','Gravar');$('time').classList.remove('on');
+  ['edit','reset'].forEach(id=>$(id).disabled=false);
+  blob=new Blob(chunks,{type:mime.split(';')[0]});
+  const pv=$('playback');if(pv.src)URL.revokeObjectURL(pv.src);pv.src=URL.createObjectURL(blob);
+  $('info').textContent=`Vídeo de ${fmt(secs)} · ${(blob.size/1048576).toFixed(1)} MB. Confira antes de salvar.`;
+  $('result').hidden=false;
+}
+function alertMsg(t){$('info').textContent=t}
+$('save').onclick=async()=>{
+  if(!blob)return;
+  const ext=blob.type.includes('mp4')?'mp4':'webm';
+  const file=new File([blob],`fala-elos.${ext}`,{type:blob.type});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});$('info').textContent='No menu, toque em "Salvar Vídeo" para ir para a galeria (Fotos).';return}
+  }catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+  $('info').textContent='Vídeo baixado. No iPhone ele fica no app Arquivos, pasta Downloads.';
+};
+$('again').onclick=()=>{$('result').hidden=true;$('playback').pause();pos=0;layout()};
+
+const dlg=$('dlg'),txt=$('txt');
+$('edit').onclick=()=>{txt.value=text;dlg.hidden=false};
+$('cancel').onclick=()=>dlg.hidden=true;
+$('orig').onclick=()=>txt.value=ORIGINAL;
+$('ok').onclick=()=>{text=txt.value.trim()||ORIGINAL;store.set('text',text);pos=0;render();dlg.hidden=true};
+
+const ro=new ResizeObserver(layout);ro.observe(top);ro.observe(script);
+document.fonts&&document.fonts.ready.then(layout);
+render();
+}
+</script>
+</body>
+</html>
