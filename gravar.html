@@ -28,7 +28,8 @@ body{background:var(--bg);color:var(--ink);font:600 15px/1.3 Inter,system-ui,san
 .fade{position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(var(--bg),transparent 14%,transparent 72%,var(--bg))}
 .cam{position:relative;overflow:hidden;background:#000;border-top:2px solid #222}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#live{transform:scaleX(-1);object-fit:contain}
+#live{width:2px;height:2px;opacity:.01;pointer-events:none}
+#frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
 .hud{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px max(12px,env(safe-area-inset-left));z-index:3}
 .hud.up{top:0;justify-content:space-between}
 .hud.down{bottom:0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
@@ -72,6 +73,7 @@ textarea{min-height:260px;flex:1;font:16px/1.55 "Atkinson Hyperlegible",sans-ser
 
 <section class="cam">
   <video id="live" playsinline autoplay muted></video>
+  <canvas id="frame" width="720" height="1280"></canvas>
   <div class="hud up">
     <button id="edit">✎ Texto</button>
     <span class="time" id="time">0:00</span>
@@ -125,6 +127,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('tp-'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('tp-'+k,v)}catch(e){}}};
 const top=$('top'),script=$('script'),root=document.documentElement;
 let text=store.get('text',ORIGINAL),pos=0,spd=+store.get('rspd',4),fs=+store.get('rfs',30);
+const cv=$('frame'),cx=cv.getContext('2d');let drawing=false;
 let scrolling=false,last=0,stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,mime='';
 
 function render(){script.innerHTML='';text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).forEach(t=>{const p=document.createElement('p');p.textContent=t.replace(/\s*\n\s*/g,' ');script.appendChild(p)});layout()}
@@ -147,9 +150,11 @@ top.addEventListener('wheel',e=>{e.preventDefault();pos+=e.deltaY;layout()},{pas
 async function camOn(){
   const msg=$('start');
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1080},height:{ideal:1920}},audio:{echoCancellation:true,noiseSuppression:true}});
-    $('live').srcObject=stream;msg.hidden=true;
-    $('live').onloadedmetadata=$('live').onresize=()=>{const v=$('live'),f=$('fmt');if(!v.videoWidth)return;f.hidden=false;f.textContent=v.videoHeight>v.videoWidth?'Vertical':'Horizontal'};
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:{echoCancellation:true,noiseSuppression:true}});
+    const v=$('live');v.srcObject=stream;msg.hidden=true;
+    try{await v.play()}catch(e){}
+    $('fmt').hidden=false;$('fmt').textContent='Vertical 9:16';
+    if(!drawing){drawing=true;requestAnimationFrame(draw)}
   }catch(e){
     msg.querySelector('h2').textContent='Não consegui abrir a câmera';
     msg.querySelector('p').textContent='Abra esta página direto no Safari (não dentro de outro app) e permita câmera e microfone. Se você negou antes, vá em Ajustes > Safari > Câmera e Microfone e escolha "Perguntar" ou "Permitir".';
@@ -158,6 +163,16 @@ async function camOn(){
 }
 $('camOn').onclick=camOn;
 
+function draw(){
+  const v=$('live'),vw=v.videoWidth,vh=v.videoHeight;
+  if(vw&&vh){
+    const H=vh>=1900||vw>=1900?1920:1280,W=H*9/16;
+    if(cv.height!==H){cv.width=W;cv.height=H}
+    let sw,sh;if(vw/vh>9/16){sh=vh;sw=vh*9/16}else{sw=vw;sh=vw*16/9}
+    cx.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,W,H);
+  }
+  requestAnimationFrame(draw);
+}
 function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return ''}
 function fmt(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
 $('rec').onclick=()=>{
@@ -171,7 +186,9 @@ $('rec').onclick=()=>{
 };
 function startRec(m){
   chunks=[];mime=m;
-  rec=m?new MediaRecorder(stream,{mimeType:m}):new MediaRecorder(stream);
+  const out=cv.captureStream(30);stream.getAudioTracks().forEach(t=>out.addTrack(t));
+  const opts={videoBitsPerSecond:8000000};if(m)opts.mimeType=m;
+  try{rec=new MediaRecorder(out,opts)}catch(e){rec=new MediaRecorder(out)}
   mime=rec.mimeType||m||'video/mp4';
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=done;
